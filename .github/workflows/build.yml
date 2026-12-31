@@ -1,0 +1,49 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Zip upload hui ho to kholo
+        run: |
+          if [ ! -f buildozer.spec ]; then
+            for z in *.zip; do unzip -o "$z" -x '.github/*'; done
+          fi
+          test -f buildozer.spec -a -f main.py -a -f runner.py
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip autoconf automake autopoint gettext libtool libtool-bin libltdl-dev pkg-config zlib1g-dev libncurses-dev libtinfo6 cmake libffi-dev libssl-dev ccache patch lbzip2 make python3-dev
+      - name: Android SDK (stable version)
+        run: |
+          SDK=/usr/local/lib/android/sdk
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;35.0.0"
+          # buildozer sdkmanager ko tools/bin mein dhoondhta hai
+          test -e "$SDK/tools/bin/sdkmanager" || { sudo rm -rf "$SDK/tools"; sudo ln -s "$SDK/cmdline-tools/latest" "$SDK/tools"; }
+      - run: pip install buildozer==1.6.0 cython==0.29.36 setuptools
+      - name: Build
+        shell: bash
+        run: buildozer -v android debug 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pycoder-apk
+          path: bin/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
